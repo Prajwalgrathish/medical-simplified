@@ -16,10 +16,10 @@ OUTPUT_PDF = PROJECT_ROOT / "medical_report.pdf"
 
 # LLM 1: Medical report simplification
 llm = ChatOpenAI(
-    model="glm-4.5-flash",
+    model="gemma-4-26b-a4b-it",
     temperature=0.5,
     api_key=os.getenv("FREELLMAPI_API_KEY"),
-    base_url="http://127.0.0.1:31415/v1"
+    base_url=os.getenv("FREELLMAPI_BASE_URL", "http://127.0.0.1:31415/v1")
 )
 
 # LLM 2: RAG chatbot
@@ -991,19 +991,13 @@ p_graph.add_node('final_node',final_node)
 
 
 p_graph.add_edge(START, "prompt_gen")
-p_graph.add_edge(START, "major_issue")
-
-p_graph.add_edge("prompt_gen", "paper_1")
-p_graph.add_edge("prompt_gen", "paper_2")
-p_graph.add_edge("prompt_gen", "paper_3")
-p_graph.add_edge("prompt_gen", "paper_4")
-p_graph.add_edge("prompt_gen", "paper_5")
-
-p_graph.add_edge(
-    ["paper_1", "paper_2", "paper_3", "paper_4", "paper_5", "major_issue"],
-    "final_node"
-)
-
+p_graph.add_edge("prompt_gen", "major_issue")
+p_graph.add_edge("major_issue", "paper_1")
+p_graph.add_edge("paper_1", "paper_2")
+p_graph.add_edge("paper_2", "paper_3")
+p_graph.add_edge("paper_3", "paper_4")
+p_graph.add_edge("paper_4", "paper_5")
+p_graph.add_edge("paper_5", "final_node")
 p_graph.add_edge("final_node", END)
 
 
@@ -1437,11 +1431,16 @@ def pdf_to_7_chunks(pdf_path, n_chunks=7, section_context=True, return_report=Fa
     return (chunks, report) if return_report else chunks
 
 # %%
-def prepare_rag_chunks(pdf_path: str):
+def prepare_rag_chunks(
+    pdf_path: str,
+    collection_name: str = "medical_reports",
+    embed_model=None
+):
 
-    embed_model = HuggingFaceEmbedding(
-        model_name="BAAI/bge-small-en-v1.5"
-    )
+    if embed_model is None:
+        embed_model = HuggingFaceEmbedding(
+            model_name="BAAI/bge-small-en-v1.5"
+        )
 
     chunks_7 = pdf_to_7_chunks(pdf_path)
 
@@ -1476,7 +1475,7 @@ def prepare_rag_chunks(pdf_path: str):
     # Create ChromaDB client and collection
     client = Client()
     collection = client.get_or_create_collection(
-        name="medical_reports"
+        name=collection_name
     )
 
     # Create IDs for embedding vectors
@@ -1587,7 +1586,34 @@ def generate_rag_answer(retrieved_chunk, query_text: str):
         "question": query_text
     })
 
-    return final_answer.content
+    # Extract only readable text from Gemini's response.
+    content = final_answer.content
+
+    if isinstance(content, str):
+        return content.strip()
+
+    if isinstance(content, list):
+        text_parts = []
+
+        for block in content:
+            if isinstance(block, str):
+                text_parts.append(block)
+
+            elif isinstance(block, dict) and block.get("type") == "text":
+                text = block.get("text")
+                if isinstance(text, str) and text.strip():
+                    text_parts.append(text)
+
+        answer_text = "\\n\\n".join(text_parts).strip()
+
+        if answer_text:
+            return answer_text
+
+        raise ValueError("Gemini returned no readable text.")
+
+    raise TypeError(
+        f"Unexpected Gemini content type: {type(content).__name__}"
+    )
 # %% [markdown]
 # 
 

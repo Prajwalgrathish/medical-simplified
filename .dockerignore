@@ -1,0 +1,14 @@
+
+.venv/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+!.env.example
+.git/
+.gitignore
+.pytest_cache/
+.streamlit/secrets.toml
+*.pdf
+chroma_db/
+!backend/defaults/default_simplified_report.pdf

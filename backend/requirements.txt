@@ -1,0 +1,13 @@
+python-dotenv
+langchain-openai
+langchain-google-genai
+langchain-core
+langgraph
+pydantic
+reportlab
+pymupdf
+chromadb
+llama-index-embeddings-huggingface
+fastapi
+uvicorn[standard]
+python-multipart
